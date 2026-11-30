@@ -10,13 +10,14 @@ class Pager:
 
     def __init__(self, caminho: str):
         self.caminho = caminho
-        novo = not os.path.exists(caminho)
+        novo = not os.path.exists(caminho) or os.path.getsize(caminho) == 0
         self.f = open(caminho, "w+b" if novo else "r+b")
 
         self.f.seek(0, os.SEEK_END)
         tamanho_total = self.f.tell()
 
         if tamanho_total % self.TAM_PAGINA != 0:
+            self.f.close()
             raise IOError(
                 f"Arquivo corrompido: tamanho ({tamanho_total} bytes) "
                 f"não é múltiplo do tamanho da página ({self.TAM_PAGINA} bytes)."
@@ -28,7 +29,11 @@ class Pager:
         if novo:
             self._inicializa_pagina_zero()
         else:
-            self._valida_pagina_zero()
+            try:
+                self._valida_pagina_zero()
+            except Exception:
+                self.f.close()
+                raise
 
     def _inicializa_pagina_zero(self) -> None:
         pag0_id = self.aloca()  # Aloca a página 0
@@ -96,4 +101,3 @@ class Pager:
         if not self.f.closed:
             self.sync()
             self.f.close()
-    
