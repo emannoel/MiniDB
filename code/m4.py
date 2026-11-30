@@ -26,6 +26,7 @@ PALAVRAS = {
     "CREATE", "TABLE", "INT", "CHAR",
     "INSERT", "INTO", "VALUES",
     "SELECT", "FROM", "WHERE",
+    "JOIN", "ON",
 }
 
 
@@ -57,7 +58,7 @@ def tokeniza(sql: str) -> list[tuple[str, object]]:
                 raise ErroLexico(f"aspas sem fechamento na posição {i}")
             tokens.append(("TEXTO", sql[i + 1:j]))
             i = j + 1
-        elif c in "(),;*=":
+        elif c in "(),;*=.":
             tokens.append(("SIMBOLO", c))
             i += 1
         else:
