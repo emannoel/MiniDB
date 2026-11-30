@@ -1,14 +1,3 @@
-"""
-Testes essenciais do JOIN (M5).  Rodar:  python test_m5.py
-
-Cenário usado quase sempre:
-
-    aluno:  (1, Ana)  (2, Bruno)  (3, Carla)
-    curso:  (10, aluno 1, BD)  (11, aluno 1, SO)  (12, aluno 2, Redes)
-
-Resultado esperado do JOIN (Carla não tem curso, então não aparece):
-    Ana-BD, Ana-SO, Bruno-Redes
-"""
 import os
 
 from m1_2 import Pager
