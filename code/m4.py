@@ -45,9 +45,9 @@ def tokeniza(sql: str) -> list[tuple[str, object]]:
             else:
                 tokens.append(("NOME", p))
             i = j
-        elif c.isdigit():
+        elif c.isdecimal():
             j = i
-            while j < len(sql) and sql[j].isdigit():
+            while j < len(sql) and sql[j].isdecimal():
                 j += 1
             tokens.append(("NUMERO", int(sql[i:j])))
             i = j
@@ -284,11 +284,31 @@ class Catalogo:
     def cria_tabela(self, nome: str, colunas: list[tuple[str, str, int]]) -> int:
         if nome in self.tabelas:
             raise ErroSemantico(f"tabela {nome} já existe")
+
+        # Validações feitas ANTES de alocar página ou gravar no catálogo.
+        # (o catálogo usa CHAR de tamanho fixo: o struct TRUNCA em silêncio)
+        tam_nome = ESQUEMA_CATALOGO.colunas[0][2]
+        tam_cols = ESQUEMA_CATALOGO.colunas[2][2]
+        if len(nome.encode("utf-8")) > tam_nome:
+            raise ErroSemantico(f"nome de tabela excede {tam_nome} bytes")
+        nomes_col = [c[0] for c in colunas]
+        if len(set(nomes_col)) != len(nomes_col):
+            raise ErroSemantico("nomes de coluna duplicados")
+        for nome_col, tipo, tam in colunas:
+            if tipo == "CHAR" and tam < 1:
+                raise ErroSemantico(f"coluna {nome_col}: CHAR precisa de tamanho >= 1")
+        col_str = formata_colunas(colunas)
+        if len(col_str.encode("utf-8")) > tam_cols:
+            raise ErroSemantico(f"definição das colunas excede {tam_cols} bytes do catálogo")
+        if len(self.tabelas) >= ESQUEMA_CATALOGO.max_slots:
+            raise ErroSemantico("catálogo cheio")
         esquema = Esquema(colunas)
+        if esquema.max_slots < 1:
+            raise ErroSemantico("registro maior que uma página")
+
         primeira = self.cache.pager.aloca()
         inicializa_pagina_dados(self.cache, primeira, esquema.tam_registro)
 
-        col_str = formata_colunas(colunas)
         insere_registro(self.cache, PAGINA_CATALOGO, ESQUEMA_CATALOGO, [nome, primeira, col_str])
         self.tabelas[nome] = (primeira, esquema)
         return primeira
@@ -309,6 +329,8 @@ def confere_insert(catalogo: Catalogo, tabela: str, valores: list) -> tuple[int,
         if tipo == "INT":
             if not isinstance(val, int):
                 raise ErroSemantico(f"coluna {nome_col} é INT, veio {val!r}")
+            if not -2**31 <= val <= 2**31 - 1:
+                raise ErroSemantico(f"coluna {nome_col} é INT (32 bits), {val} fora do intervalo")
         elif tipo == "CHAR":
             if not isinstance(val, str):
                 raise ErroSemantico(f"coluna {nome_col} é CHAR({tam}), veio {val!r}")
@@ -356,6 +378,8 @@ def executa(sql: str, catalogo: Catalogo, cache: Cache) -> str:
             if col_w not in nomes_esquema:
                 raise ErroSemantico(f"coluna {col_w} não existe em {arvore['tabela']}")
             idx_w = nomes_esquema.index(col_w)
+            if (esquema.colunas[idx_w][1] == "INT") != isinstance(val_w, int):
+                raise ErroSemantico(f"WHERE: tipo de {val_w!r} não bate com a coluna {col_w}")
 
         linhas = []
         for reg in le_registros(cache, primeira, esquema):
@@ -380,7 +404,10 @@ if __name__ == "__main__":
         try:
             for linha in sys.stdin:
                 if linha.strip():
-                    print(executa(linha, catalogo, cache))
+                    try:
+                        print(executa(linha, catalogo, cache))
+                    except (ErroLexico, ErroSintatico, ErroSemantico, RuntimeError) as e:
+                        print(f"{type(e).__name__}: {e}")
         finally:
             cache.descarrega()
             pager.fecha()
