@@ -62,19 +62,20 @@ class ArvoreBMais:
 
     # Operações de Busca (Pontual e por Faixa / BETWEEN)
 
-    def _desce_ate_folha(self, chave: int) -> int:
+    def _desce_ate_folha(self, chave: int) -> tuple[int, bytearray]:
+        """Desce até a folha e a devolve AINDA FIXADA: (pagina, buf).
+        Quem chama é responsável por soltar a folha."""
         pag = self.raiz
         while True:
             buf = self.cache.fixa(pag)
-            try:
-                eh_folha, chaves, dados, _ = self._le_no(buf)
-                if eh_folha:
-                    return pag
-                # Regra do slide: à esquerda < K; à direita >= K (bisect_right)
-                idx = bisect_right(chaves, chave)
-                pag = dados[idx]
-            finally:
-                self.cache.solta(pag)
+            eh_folha, chaves, dados, _ = self._le_no(buf)
+            if eh_folha:
+                return pag, buf
+            # Regra do slide: à esquerda < K; à direita >= K (bisect_right)
+            filho = dados[bisect_right(chaves, chave)]
+            # Solta o PAI (pag) antes de passar para o filho
+            self.cache.solta(pag)
+            pag = filho
 
     def busca(self, chave: int) -> tuple[int, int] | None:
 
@@ -83,8 +84,7 @@ class ArvoreBMais:
         Número de páginas fixadas é igual à altura da árvore.
         """
         
-        folha = self._desce_ate_folha(chave)
-        buf = self.cache.fixa(folha)
+        folha, buf = self._desce_ate_folha(chave)
         try:
             _, chaves, rids, _ = self._le_no(buf)
             idx = bisect_left(chaves, chave)
@@ -96,9 +96,8 @@ class ArvoreBMais:
 
     def busca_faixa(self, ch_ini: int, ch_fim: int):
         
-        pag = self._desce_ate_folha(ch_ini)
-        while pag != 0:
-            buf = self.cache.fixa(pag)
+        pag, buf = self._desce_ate_folha(ch_ini)
+        while True:
             try:
                 _, chaves, rids, prox = self._le_no(buf)
                 for c, rid in zip(chaves, rids):
@@ -107,9 +106,13 @@ class ArvoreBMais:
                     if c > ch_fim:
                         return
                     yield c, rid
-                pag = prox
             finally:
+                # Solta a folha ATUAL (antes de trocar pag pela próxima)
                 self.cache.solta(pag)
+            if prox == 0:      # última folha da lista encadeada
+                return
+            pag = prox
+            buf = self.cache.fixa(pag)
 
     # Inserção com Divisão (Split de Folha, Nó Interno e Raiz)
     def insere(self, chave: int, rid: tuple[int, int]) -> None:
