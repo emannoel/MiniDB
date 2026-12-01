@@ -1,0 +1,12 @@
+CREATE TABLE aluno (id INT, nome CHAR(20));
+CREATE TABLE curso (cod INT, aluno_id INT, titulo CHAR(10));
+INSERT INTO aluno VALUES (1, 'Ana');
+INSERT INTO aluno VALUES (2, 'Bruno');
+INSERT INTO aluno VALUES (3, 'Carla');
+INSERT INTO curso VALUES (10, 1, 'BD');
+INSERT INTO curso VALUES (11, 1, 'SO');
+INSERT INTO curso VALUES (12, 2, 'Redes');
+SELECT * FROM aluno;
+SELECT * FROM curso;
+SELECT * FROM aluno JOIN curso ON aluno.id = curso.aluno_id;
+SELECT aluno.nome, curso.titulo FROM aluno JOIN curso ON aluno.id = curso.aluno_id;
